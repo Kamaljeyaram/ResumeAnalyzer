@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+output/
+*.pdf
+*.docx
+*.doc
+.DS_Store
+.idea/
+.vscode/
+*.log
+.offload/
+huggingface/
