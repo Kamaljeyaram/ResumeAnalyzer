@@ -21,7 +21,7 @@ class Settings:
     # Default backend is Ollama (no Hugging Face download).
     # Set LLM_BACKEND=transformers to use a local HF model instead.
     llm_backend: str = os.getenv("LLM_BACKEND", "ollama")
-    ollama_model: str = os.getenv("OLLAMA_MODEL", "llama3.2:3b")
+    ollama_model: str = os.getenv("OLLAMA_MODEL", "phi4-mini")
     ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
 
     # Optional Hugging Face / transformers path (only used when LLM_BACKEND=transformers).
@@ -38,9 +38,13 @@ class Settings:
     device: str = os.getenv("DEVICE", "auto")  # auto | cpu | cuda
     load_in_4bit: bool = os.getenv("LOAD_IN_4BIT", "0") == "1"
 
-    # PaddleOCR language.
+    # PaddleOCR language / device.
     ocr_lang: str = os.getenv("OCR_LANG", "en")
     ocr_use_gpu: bool = os.getenv("OCR_USE_GPU", "0") == "1"
+    # OCR backend: tesseract (default, fast) | paddle | auto (tesseract then paddle)
+    ocr_engine: str = os.getenv("OCR_ENGINE", "tesseract").strip().lower()
+    tesseract_lang: str = os.getenv("TESSERACT_LANG", "eng")
+    tesseract_cmd: str = os.getenv("TESSERACT_CMD", "")
 
     def resolved_model_path(self) -> str:
         """Use local HF copy only when weight files are present."""

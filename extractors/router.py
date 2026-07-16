@@ -21,7 +21,7 @@ class ExtractionResult:
 def extract_resume_text(path: str | Path) -> ExtractionResult:
     """
     Fast path: native PyMuPDF / DOCX text.
-    Slow path: PaddleOCR only when the document looks scanned.
+    Slow path: OCR (Tesseract by default, optional Paddle) when scanned.
     """
     file_path = Path(path)
     if not file_path.exists():

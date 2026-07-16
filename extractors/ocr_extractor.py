@@ -27,8 +27,24 @@ def get_ocr_engine():
 
         from paddleocr import PaddleOCR
 
-        # PaddleOCR kwargs differ across 2.x / 3.x — try common combinations.
+        device = "gpu" if settings.ocr_use_gpu else "cpu"
+
+        # PaddleOCR 2.x vs 3.x use different kwargs.
+        # 3.x rejects use_gpu/show_log; on Windows CPU, disable MKLDNN
+        # to avoid paddle oneDNN PIR crashes.
         attempts = [
+            {
+                "lang": settings.ocr_lang,
+                "device": device,
+                "enable_mkldnn": False,
+                "use_doc_orientation_classify": False,
+                "use_doc_unwarping": False,
+            },
+            {
+                "lang": settings.ocr_lang,
+                "device": device,
+                "enable_mkldnn": False,
+            },
             {
                 "use_angle_cls": True,
                 "lang": settings.ocr_lang,
@@ -47,7 +63,7 @@ def get_ocr_engine():
             try:
                 _ocr_engine = PaddleOCR(**kwargs)
                 return _ocr_engine
-            except TypeError as exc:
+            except (TypeError, ValueError) as exc:
                 last_error = exc
         raise RuntimeError(f"Failed to init PaddleOCR: {last_error}")
 
@@ -60,12 +76,27 @@ def _page_to_image(page: fitz.Page, zoom: float = 2.0) -> np.ndarray:
     return np.array(image)
 
 
-def _ocr_image(image: np.ndarray) -> str:
-    engine = get_ocr_engine()
-    result = engine.ocr(image, cls=True)
+def _lines_from_v3_result(item) -> list[str]:
+    """Parse PaddleOCR 3.x predict()/OCRResult into text lines."""
+    texts = None
+    if hasattr(item, "get"):
+        texts = item.get("rec_texts")
+    if texts is None and isinstance(item, dict):
+        texts = item.get("rec_texts")
+    if texts is None and hasattr(item, "json"):
+        payload = item.json
+        if isinstance(payload, dict):
+            texts = payload.get("res", payload).get("rec_texts")
+    if not texts:
+        return []
+    return [str(t).strip() for t in texts if t]
+
+
+def _lines_from_v2_result(result) -> list[str]:
+    """Parse classic PaddleOCR 2.x engine.ocr() nested list output."""
     lines: list[str] = []
     if not result:
-        return ""
+        return lines
     for block in result:
         if not block:
             continue
@@ -73,10 +104,31 @@ def _ocr_image(image: np.ndarray) -> str:
             # line = [box, (text, confidence)]
             if line and len(line) >= 2 and line[1]:
                 lines.append(str(line[1][0]))
+    return lines
+
+
+def _ocr_image(image: np.ndarray) -> str:
+    engine = get_ocr_engine()
+    lines: list[str] = []
+
+    # PaddleOCR 3.x prefers predict(); ocr() is deprecated and may reject cls=.
+    if hasattr(engine, "predict"):
+        try:
+            for item in engine.predict(image):
+                lines.extend(_lines_from_v3_result(item))
+            return "\n".join(lines).strip()
+        except TypeError:
+            pass
+
+    try:
+        result = engine.ocr(image)
+    except TypeError:
+        result = engine.ocr(image, cls=True)
+    lines = _lines_from_v2_result(result)
     return "\n".join(lines).strip()
 
 
-def extract_text_with_ocr(path: Path) -> str:
+def extract_text_with_paddle(path: Path) -> str:
     """
     OCR a scanned PDF (or image-like PDF) using PaddleOCR.
 
@@ -95,3 +147,46 @@ def extract_text_with_ocr(path: Path) -> str:
         for page in doc:
             parts.append(_ocr_image(_page_to_image(page)))
     return "\n".join(p for p in parts if p).strip()
+
+
+def extract_text_with_ocr(path: Path) -> str:
+    """
+    OCR dispatcher.
+
+    OCR_ENGINE=tesseract (default) | paddle | auto
+    auto tries Tesseract first, then PaddleOCR if text is too short.
+    """
+    engine = (settings.ocr_engine or "tesseract").strip().lower()
+    if engine == "paddle":
+        return extract_text_with_paddle(path)
+
+    if engine == "tesseract":
+        from extractors.tesseract_extractor import extract_text_with_tesseract
+
+        return extract_text_with_tesseract(path)
+
+    # auto: prefer Tesseract; fall back to Paddle when little text is recovered.
+    from extractors.tesseract_extractor import extract_text_with_tesseract
+
+    text = ""
+    tesseract_error: Exception | None = None
+    try:
+        text = extract_text_with_tesseract(path)
+    except Exception as exc:  # noqa: BLE001
+        tesseract_error = exc
+
+    if len(text) >= settings.min_text_chars:
+        return text
+
+    try:
+        paddle_text = extract_text_with_paddle(path)
+    except Exception as paddle_exc:  # noqa: BLE001
+        if text:
+            return text
+        if tesseract_error is not None:
+            raise RuntimeError(
+                f"OCR failed (tesseract: {tesseract_error}; paddle: {paddle_exc})"
+            ) from paddle_exc
+        raise
+
+    return paddle_text if len(paddle_text) >= len(text) else text

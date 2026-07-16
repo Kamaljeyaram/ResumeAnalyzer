@@ -2,9 +2,49 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
+
+_EMAIL_RE = re.compile(
+    r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,8}",
+)
+_GLUED_URL_RE = re.compile(
+    r"(?i)(?<=[A-Za-z0-9])(https?://|www\.|github\.com|linkedin\.com|bit\.ly)",
+)
+_PHONE_DIGITS_RE = re.compile(r"\d+")
+
+
+def clean_email(value: str) -> str:
+    """Keep only the email; strip glued GitHub/LinkedIn/URLs from OCR."""
+    raw = (value or "").strip()
+    if not raw:
+        return ""
+    separated = _GLUED_URL_RE.sub(r" \1", raw)
+    match = _EMAIL_RE.search(separated)
+    if not match:
+        return ""
+    email = match.group(0).rstrip(".,;:)/]>")
+    email = re.sub(r"(?i)(https?|www|github|linkedin).*$", "", email).rstrip(".")
+    return email if "@" in email and "." in email.split("@")[-1] else ""
+
+
+def clean_phone(value: str) -> str:
+    """Normalize phone to digits with optional leading + (drop spaces/dashes)."""
+    raw = (value or "").strip()
+    if not raw:
+        return ""
+    raw = re.split(r"(?i)(https?://|www\.|@)", raw, maxsplit=1)[0]
+    digits = "".join(_PHONE_DIGITS_RE.findall(raw))
+    if len(digits) < 7:
+        return ""
+    has_plus = raw.lstrip().startswith("+")
+    if has_plus or (
+        len(digits) >= 11 and digits.startswith(("91", "1", "44", "61", "81"))
+    ):
+        return f"+{digits}"
+    return digits
 
 
 class ExperienceItem(BaseModel):
@@ -20,6 +60,16 @@ class ResumeData(BaseModel):
     phn_no: str = Field(default="", description="Phone number")
     skills: list[str] = Field(default_factory=list)
     experience: list[ExperienceItem] = Field(default_factory=list)
+
+    @field_validator("gmail", mode="before")
+    @classmethod
+    def _normalize_gmail(cls, value: Any) -> str:
+        return clean_email("" if value is None else str(value))
+
+    @field_validator("phn_no", mode="before")
+    @classmethod
+    def _normalize_phone(cls, value: Any) -> str:
+        return clean_phone("" if value is None else str(value))
 
     @field_validator("skills", mode="before")
     @classmethod

@@ -14,7 +14,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
             "Extract name, gmail, phone, skills, and experience from resumes "
-            "using PyMuPDF / PaddleOCR + Ollama (llama3.2:3b)."
+            "using PyMuPDF / PaddleOCR + Ollama (phi4-mini)."
         )
     )
     parser.add_argument(

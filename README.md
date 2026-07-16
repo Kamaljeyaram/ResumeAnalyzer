@@ -5,7 +5,7 @@ Fast resume data extraction pipeline:
 1. **PyMuPDF** — text from digital PDFs  
 2. **python-docx** — text from Word (`.docx`) resumes  
 3. **PaddleOCR** — OCR fallback for scanned PDFs / images  
-4. **Ollama (`llama3.2:3b`)** — structured JSON (`name`, `gmail`, `phn_no`, `skills`, `experience`)
+4. **Ollama (`phi4-mini`)** — structured JSON (`name`, `gmail`, `phn_no`, `skills`, `experience`)
 
 ## Speed strategy
 
@@ -15,7 +15,7 @@ Fast resume data extraction pipeline:
 | Model loading | Warm singleton OCR + LLM (load once, reuse) |
 | Batch files | Parallel text/OCR extraction, then sequential LLM (avoids GPU thrash) |
 | Prompt size | Truncate long resumes before inference (`MAX_LLM_CHARS`) |
-| Model | Default **Ollama llama3.2:3b** (no Hugging Face download) |
+| Model | Default **Ollama phi4-mini** (no Hugging Face download) |
 
 ## Setup
 
@@ -35,7 +35,7 @@ pip install -r requirements.txt
 2. Pull the model:
 
 ```powershell
-ollama pull llama3.2:3b
+ollama pull phi4-mini
 ```
 
 That is enough — `LLM_BACKEND` already defaults to `ollama`.
@@ -99,7 +99,7 @@ python main.py path\to\resumes -o output\results.json --workers 4
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | `LLM_BACKEND` | `ollama` | `ollama` or `transformers` |
-| `OLLAMA_MODEL` | `llama3.2:3b` | Ollama model tag |
+| `OLLAMA_MODEL` | `phi4-mini` | Ollama model tag |
 | `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Ollama API base URL |
 | `MIN_TEXT_CHARS` | `80` | Below this → treat as scanned / run OCR |
 | `MAX_LLM_CHARS` | `6000` | Resume chars sent to the LLM |
